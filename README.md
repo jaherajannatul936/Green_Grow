@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🌱 GreenGrow
 
 A Flutter-based mobile application for tree plantation management, monitoring, and community engagement. Users can plant trees, track growth, and compete on leaderboards while promoting environmental conservation.
@@ -210,3 +211,6 @@ For issues or questions, please contact the development team or create an issue 
 ---
 
 **Last Updated**: April 13, 2026
+=======
+# Green_Grow
+>>>>>>> fd4e1cbd7a356885c504d2d0cc77a4d00aca1d7f

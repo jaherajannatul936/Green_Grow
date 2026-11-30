@@ -1,0 +1,337 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+class HibiscusDetailsScreen extends StatelessWidget {
+  const HibiscusDetailsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const Color primaryGreen = Color(0xFF00A844);
+    const Color bgGrey = Color(
+      0xFFF8F9FA,
+    ); // Rose screen er moto background color
+
+    return Scaffold(
+      backgroundColor: bgGrey,
+      body: Column(
+        children: [
+          // --- Header Section (Rose Screen er style matching) ---
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(
+              top: 60,
+              bottom: 25,
+              left: 20,
+              right: 20,
+            ),
+            decoration: const BoxDecoration(
+              color: primaryGreen,
+              borderRadius: BorderRadius.only(
+                bottomLeft: Radius.circular(30),
+                bottomRight: Radius.circular(30),
+              ),
+            ),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: const CircleAvatar(
+                    backgroundColor: Colors.white24,
+                    child: Icon(Icons.arrow_back, color: Colors.white),
+                  ),
+                ),
+                const SizedBox(width: 15),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Hibiscus",
+                      style: GoogleFonts.poppins(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const Text(
+                      "Flowering Plants",
+                      style: TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // --- Scrollable Content ---
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // --- Main Image Card ---
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(25),
+                    child: Image.network(
+                      "https://images.unsplash.com/photo-1596701062351-8c2c14d1fdd0?q=80&w=3087&auto=format&fit=crop",
+                      height: 250,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+
+                  // --- Description Card (Rose Screen style) ---
+                  _buildSectionCard(
+                    title: "Description",
+                    content:
+                        "Hibiscus is a tropical flowering plant known for its large, showy flowers. Popular in tropical and subtropical regions, it produces vibrant blooms in red, pink, yellow, and white.",
+                  ),
+                  const SizedBox(height: 20),
+
+                  // --- Growth & Care Information Card (Rose Screen style) ---
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Growth & Care Information",
+                          style: GoogleFonts.poppins(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: const Color(0xFF002B49),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        _buildCareRow(
+                          icon: Icons.water_drop_outlined,
+                          iconColor: Colors.blue,
+                          bgColor: Colors.blue.withValues(alpha: 0.1),
+                          title: "Watering",
+                          subtitle:
+                              "Daily in summer, 3-4 times weekly in winter",
+                        ),
+                        _buildCareRow(
+                          icon: Icons.wb_sunny_outlined,
+                          iconColor: Colors.orange,
+                          bgColor: Colors.orange.withValues(alpha: 0.1),
+                          title: "Sunlight",
+                          subtitle: "6 hours of bright sunlight",
+                        ),
+                        _buildCareRow(
+                          icon: Icons.eco_outlined,
+                          iconColor: Colors.green,
+                          bgColor: Colors.green.withValues(alpha: 0.1),
+                          title: "Soil Type",
+                          subtitle: "Rich, well-draining soil",
+                        ),
+                        _buildCareRow(
+                          icon: Icons.thermostat_outlined,
+                          iconColor: Colors.deepOrangeAccent,
+                          bgColor: Colors.deepOrangeAccent.withValues(alpha: 0.1),
+                          title: "Temperature",
+                          subtitle: "20-30°C (68-86°F)",
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // --- Growth Tips Card ---
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FAF4),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.green.withValues(alpha: 0.1)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Text("💡", style: TextStyle(fontSize: 20)),
+                            const SizedBox(width: 10),
+                            Text(
+                              "Growth Tips",
+                              style: GoogleFonts.poppins(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: const Color(0xFF006D2C),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 15),
+                        _buildTipItem(
+                          "Feed with potassium-rich fertilizer for blooms",
+                        ),
+                        _buildTipItem("Protect from strong winds"),
+                        _buildTipItem("Prune after flowering season"),
+                        _buildTipItem(
+                          "Watch for whiteflies and treat if needed",
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+
+                  // --- Add to My Plants Button ---
+                  SizedBox(
+                    width: double.infinity,
+                    height: 55,
+                    child: ElevatedButton(
+                      onPressed: () {},
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primaryGreen,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        "Add to My Plants",
+                        style: GoogleFonts.poppins(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Helper Section Card
+  Widget _buildSectionCard({required String title, required String content}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: GoogleFonts.poppins(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: const Color(0xFF002B49),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            content,
+            style: const TextStyle(
+              fontSize: 15,
+              color: Colors.black87,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Helper Care Row
+  Widget _buildCareRow({
+    required IconData icon,
+    required Color iconColor,
+    required Color bgColor,
+    required String title,
+    required String subtitle,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 15),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 24),
+          ),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 13, color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Helper Tip Item
+  Widget _buildTipItem(String tip) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Icon(Icons.circle, size: 6, color: Color(0xFF00A844)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tip,
+              style: const TextStyle(
+                fontSize: 14,
+                color: Color(0xFF004D23),
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

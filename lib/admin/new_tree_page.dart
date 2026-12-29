@@ -17,8 +17,35 @@ class _NewTreePageState extends State<NewTreePage> {
   final _treeStream = Supabase.instance.client
       .from('trees')
       .stream(primaryKey: ['id'])
-      .order('created_at', ascending: false)
-      .limit(20);
+      .order('created_at', ascending: false);
+  Map<String, String> _userNames = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserNames();
+  }
+
+  Future<void> _loadUserNames() async {
+    try {
+      final users = await Supabase.instance.client
+          .from('users')
+          .select('id,name,email');
+      final names = <String, String>{};
+      for (final user in users) {
+        final id = user['id']?.toString();
+        if (id == null) continue;
+        final name = user['name']?.toString().trim();
+        final email = user['email']?.toString().trim();
+        names[id] = name?.isNotEmpty == true
+            ? name!
+            : (email?.isNotEmpty == true ? email! : 'Unknown User');
+      }
+      if (mounted) setState(() => _userNames = names);
+    } catch (e) {
+      debugPrint('New tree user load error: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,10 +135,14 @@ class _NewTreePageState extends State<NewTreePage> {
 
                     return _buildTreeCard(
                       treeName: tree['tree_type'] ?? "Unknown Tree",
-                      userName: tree['user_name'] ?? "Unknown User",
+                      userName:
+                          _userNames[tree['user_id']?.toString()] ??
+                          tree['user_name'] ??
+                          "Unknown User",
                       location: tree['location'] ?? "Not Provided",
                       date: formattedDate,
                       imageUrl: tree['image_url'],
+                      status: tree['status']?.toString() ?? 'pending',
                     );
                   },
                 );
@@ -145,6 +176,7 @@ class _NewTreePageState extends State<NewTreePage> {
     required String location,
     required String date,
     String? imageUrl,
+    required String status,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
@@ -201,13 +233,13 @@ class _NewTreePageState extends State<NewTreePage> {
                       ),
                       decoration: BoxDecoration(
                         // Fixed: withOpacity changed to withValues
-                        color: primaryGreen.withValues(alpha: 0.1),
+                        color: _statusColor(status).withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        "New",
+                        status.toUpperCase(),
                         style: TextStyle(
-                          color: primaryGreen,
+                          color: _statusColor(status),
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -225,6 +257,17 @@ class _NewTreePageState extends State<NewTreePage> {
         ],
       ),
     );
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'verified':
+        return Colors.green;
+      case 'rejected':
+        return Colors.red;
+      default:
+        return Colors.orange;
+    }
   }
 
   Widget _buildInfoRow(IconData icon, String text) {

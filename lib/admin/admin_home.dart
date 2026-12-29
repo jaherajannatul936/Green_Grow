@@ -6,10 +6,97 @@ import 'package:green_grow/admin/new_tree_page.dart';
 import 'package:green_grow/admin/overall_statistics.dart';
 import 'package:green_grow/admin/total_contribution.dart';
 import 'package:green_grow/admin/view_dashboard.dart';
+import 'package:green_grow/admin/user_management.dart';
+import 'package:green_grow/admin/botanist_questions.dart';
 import 'package:green_grow/screens/login.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-class AdminHomeScreen extends StatelessWidget {
+class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
+
+  @override
+  State<AdminHomeScreen> createState() => _AdminHomeScreenState();
+}
+
+class _AdminHomeScreenState extends State<AdminHomeScreen> {
+  final supabase = Supabase.instance.client;
+  bool _isLoading = true;
+  String _adminName = 'Administrator';
+  int _pendingVerifications = 0;
+  int _growthUpdates = 0;
+  int _totalTrees = 0;
+  int _contributors = 0;
+  int _regions = 0;
+  int _totalUsers = 0;
+  int _pendingQuestions = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    try {
+      final results = await Future.wait([
+        supabase.from('users').select('id,name,role'),
+        supabase.from('trees').select('status,user_id,location'),
+        supabase.from('growth_updates').select('status'),
+        supabase.from('botanist_questions').select('status'),
+      ]);
+      final users = results[0] as List<dynamic>;
+      final trees = results[1] as List<dynamic>;
+      final growthUpdates = results[2] as List<dynamic>;
+      final questions = results[3] as List<dynamic>;
+      final currentUserId = supabase.auth.currentUser?.id;
+      final currentUser = users
+          .cast<Map<String, dynamic>>()
+          .where((user) => user['id'] == currentUserId)
+          .firstOrNull;
+      final contributorIds = trees
+          .map((tree) => tree['user_id']?.toString())
+          .whereType<String>()
+          .toSet();
+      final regions = trees
+          .map((tree) => tree['location']?.toString().trim())
+          .where((location) => location != null && location.isNotEmpty)
+          .toSet();
+
+      if (!mounted) return;
+      setState(() {
+        _adminName = currentUser?['name']?.toString().trim().isNotEmpty == true
+            ? currentUser!['name'].toString()
+            : 'Administrator';
+        _pendingVerifications = trees
+            .where((tree) => tree['status'] == 'pending')
+            .length;
+        _growthUpdates = growthUpdates
+            .where((update) => update['status'] == 'pending')
+            .length;
+        _totalTrees = trees.length;
+        _contributors = contributorIds.length;
+        _regions = regions.length;
+        _totalUsers = users.length;
+        _pendingQuestions = questions
+            .where((question) => question['status'] == 'pending')
+            .length;
+        _isLoading = false;
+      });
+    } catch (e) {
+      debugPrint('Admin dashboard load error: $e');
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _logout() async {
+    await supabase.auth.signOut();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,9 +143,12 @@ class AdminHomeScreen extends StatelessWidget {
                             color: Colors.white,
                           ),
                         ),
-                        const Text(
-                          "GreenGrow Administration",
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                        Text(
+                          _isLoading ? 'Loading administrator...' : _adminName,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
@@ -66,15 +156,7 @@ class AdminHomeScreen extends StatelessWidget {
                 ),
                 // Logout Button
                 ElevatedButton(
-                  onPressed: () {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const LoginScreen(),
-                      ),
-                      (route) => false,
-                    );
-                  },
+                  onPressed: _logout,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white24,
                     elevation: 0,
@@ -123,7 +205,8 @@ class AdminHomeScreen extends StatelessWidget {
                           context,
                           icon: Icons.check_circle_outline,
                           title: "New Verify",
-                          subtitle: "Pending verifications",
+                          subtitle: "$_pendingVerifications pending",
+                          count: _pendingVerifications,
                           iconColor: primaryGreen,
                           bgColor: iconBgColor,
                           onTap: () {
@@ -137,9 +220,27 @@ class AdminHomeScreen extends StatelessWidget {
                         ),
                         _buildAdminCard(
                           context,
+                          icon: Icons.manage_accounts_outlined,
+                          title: "User Management",
+                          subtitle: "$_totalUsers accounts",
+                          count: _totalUsers,
+                          iconColor: primaryGreen,
+                          bgColor: iconBgColor,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const UserManagementScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        _buildAdminCard(
+                          context,
                           icon: Icons.trending_up,
                           title: "Growth Updates",
-                          subtitle: "Review submissions",
+                          subtitle: "$_growthUpdates pending",
+                          count: _growthUpdates,
                           iconColor: primaryGreen,
                           bgColor: iconBgColor,
                           onTap: () {
@@ -154,9 +255,27 @@ class AdminHomeScreen extends StatelessWidget {
                         ),
                         _buildAdminCard(
                           context,
+                          icon: Icons.question_answer_outlined,
+                          title: "Botanist Questions",
+                          subtitle: "$_pendingQuestions pending",
+                          count: _pendingQuestions,
+                          iconColor: primaryGreen,
+                          bgColor: iconBgColor,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const BotanistQuestionsScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        _buildAdminCard(
+                          context,
                           icon: Icons.park_outlined,
                           title: "New Tree",
-                          subtitle: "New plantations",
+                          subtitle: "$_totalTrees total trees",
+                          count: _totalTrees,
                           iconColor: primaryGreen,
                           bgColor: iconBgColor,
                           onTap: () {
@@ -172,14 +291,16 @@ class AdminHomeScreen extends StatelessWidget {
                           context,
                           icon: Icons.person_add_alt_1_outlined,
                           title: "Total Contribution",
-                          subtitle: "User summary",
+                          subtitle: "$_contributors contributors",
+                          count: _contributors,
                           iconColor: primaryGreen,
                           bgColor: iconBgColor,
                           onTap: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => const TotalContributionScreen(),
+                                builder: (context) =>
+                                    const TotalContributionScreen(),
                               ),
                             );
                           },
@@ -188,14 +309,16 @@ class AdminHomeScreen extends StatelessWidget {
                           context,
                           icon: Icons.grid_view_outlined,
                           title: "View Dashboard",
-                          subtitle: "Environmental stats",
+                          subtitle: "$_regions regions",
+                          count: _regions,
                           iconColor: primaryGreen,
                           bgColor: iconBgColor,
                           onTap: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => const ViewDashboardScreen(),
+                                builder: (context) =>
+                                    const ViewDashboardScreen(),
                               ),
                             );
                           },
@@ -204,19 +327,20 @@ class AdminHomeScreen extends StatelessWidget {
                           context,
                           icon: Icons.bar_chart_rounded,
                           title: "Overall Statistics",
-                          subtitle: "System analytics",
+                          subtitle: "$_totalUsers users",
+                          count: _totalUsers,
                           iconColor: primaryGreen,
                           bgColor: iconBgColor,
                           onTap: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => const OverallStatisticsScreen(),
+                                builder: (context) =>
+                                    const OverallStatisticsScreen(),
                               ),
                             );
                           },
                         ),
-                        
                       ],
                     ),
                   ),
@@ -237,6 +361,7 @@ class AdminHomeScreen extends StatelessWidget {
     required String subtitle,
     required Color iconColor,
     required Color bgColor,
+    int? count,
     VoidCallback? onTap,
   }) {
     return Container(
@@ -270,6 +395,16 @@ class AdminHomeScreen extends StatelessWidget {
                   child: Icon(icon, color: iconColor, size: 30),
                 ),
                 const SizedBox(height: 15),
+                if (count != null)
+                  Text(
+                    count.toString(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: iconColor,
+                    ),
+                  ),
+                if (count != null) const SizedBox(height: 4),
                 Text(
                   title,
                   textAlign: TextAlign.center,

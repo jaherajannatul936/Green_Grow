@@ -13,10 +13,10 @@ class AdminLoginScreen extends StatefulWidget {
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
   final supabase = Supabase.instance.client;
 
-
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _isPasswordVisible = false;
 
   // 2. Function to handle login logic
   Future<void> _handleLogin() async {
@@ -45,6 +45,10 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       // Ensure legacy Auth accounts have an application user row before the
       // administrator role check. This function never changes an account role.
       await supabase.rpc('ensure_my_profile');
+      await supabase
+          .from('users')
+          .update({'last_active': DateTime.now().toUtc().toIso8601String()})
+          .eq('id', authUser.id);
 
       final userRecord = await supabase
           .from('users')
@@ -74,7 +78,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       );
     } catch (e) {
       // If authentication succeeded but the role lookup failed, clear the session.
-      try { await supabase.auth.signOut(); } catch (_) {}
+      try {
+        await supabase.auth.signOut();
+      } catch (_) {}
       debugPrint('Admin login error: $e');
       _showErrorSnackBar("Unable to log in. Please try again.");
     } finally {
@@ -279,11 +285,22 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   }) {
     return TextField(
       controller: controller,
-      obscureText: isPassword,
+      obscureText: isPassword && !_isPasswordVisible,
       decoration: InputDecoration(
         hintText: hint,
         filled: true,
         fillColor: bgColor,
+        suffixIcon: isPassword
+            ? IconButton(
+                tooltip: _isPasswordVisible ? 'Hide password' : 'Show password',
+                icon: Icon(
+                  _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
+                ),
+                onPressed: () {
+                  setState(() => _isPasswordVisible = !_isPasswordVisible);
+                },
+              )
+            : null,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,

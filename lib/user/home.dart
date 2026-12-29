@@ -8,6 +8,7 @@ import 'package:green_grow/user/leaderboard_screen.dart';
 import 'package:green_grow/user/profile.dart';
 import 'package:green_grow/user/grafting_guideline.dart';
 import 'package:green_grow/user/set_reminder.dart';
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -209,9 +210,9 @@ class HomeScreen extends StatelessWidget {
                         },
                       ),
                       _buildToolCard(
-                        "Show Aprove",
-                        "Admin Verification",
-                        Icons.chat_bubble_outline,
+                        "Ask Botanist",
+                        "Tree care questions",
+                        Icons.question_answer_outlined,
                         lightGreenBg,
                         primaryGreen,
                         onTap: () {

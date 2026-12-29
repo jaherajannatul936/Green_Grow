@@ -89,6 +89,50 @@ create index if not exists idx_contributions_user_id on public.contributions(use
 create index if not exists idx_questions_user_id on public.botanist_questions(user_id);
 create index if not exists idx_questions_status on public.botanist_questions(status);
 
+-- Verified tree plantings count as contributions. The trigger runs with
+-- database privileges so users never receive direct write access to this table.
+create or replace function public.record_verified_tree_contribution()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.status = 'verified'
+     and (tg_op = 'INSERT' or old.status is distinct from new.status)
+     and not exists (
+       select 1
+       from public.contributions c
+       where c.tree_id = new.id
+         and c.contribution_type = 'tree_planting'
+     ) then
+    insert into public.contributions (
+      user_id, tree_id, contribution_type, amount
+    ) values (
+      new.user_id, new.id, 'tree_planting', 1
+    );
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.record_verified_tree_contribution() from public, anon, authenticated;
+
+drop trigger if exists trg_verified_tree_contribution on public.trees;
+create trigger trg_verified_tree_contribution
+after insert or update of status on public.trees
+for each row execute function public.record_verified_tree_contribution();
+
+insert into public.contributions (user_id, tree_id, contribution_type, amount)
+select t.user_id, t.id, 'tree_planting', 1
+from public.trees t
+where t.status = 'verified'
+  and not exists (
+    select 1
+    from public.contributions c
+    where c.tree_id = t.id
+      and c.contribution_type = 'tree_planting'
+  );
+
 -- Privileged helper avoids RLS recursion when checking admin privileges.
 create or replace function public.is_admin()
 returns boolean
@@ -104,6 +148,35 @@ as $$
 $$;
 revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to authenticated;
+
+-- Admin-only role management. The client cannot choose or bypass the role.
+create or replace function public.set_user_role(
+  target_user_id uuid,
+  target_role text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'not authorized';
+  end;
+  if target_role not in ('user', 'admin') then
+    raise exception 'invalid role';
+  end;
+  update public.users
+  set role = target_role
+  where id = target_user_id;
+  if not found then
+    raise exception 'user not found';
+  end;
+end;
+$$;
+
+revoke all on function public.set_user_role(uuid, text) from public, anon;
+grant execute on function public.set_user_role(uuid, text) to authenticated;
 
 -- Create a profile record whenever Supabase Auth creates a user.
 create or replace function public.handle_new_auth_user()
@@ -304,7 +377,9 @@ revoke update on public.users from anon, authenticated;
 grant update (name, last_active) on public.users to authenticated;
 drop policy if exists users_update_self_name on public.users;
 create policy users_update_self_name on public.users
-for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+for update to authenticated
+using (id = auth.uid() or public.is_admin())
+with check (id = auth.uid() or public.is_admin());
 
 -- Profile data: a user may read/write their own; admins can manage all.
 drop policy if exists profiles_select_self_or_admin on public.profiles;
@@ -375,7 +450,8 @@ for update to authenticated using (public.is_admin()) with check (public.is_admi
 -- Storage buckets. Public reads for tree/profile images; growth photos private.
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
 values
-  ('tree_images', 'tree_images', true, 10485760, array['image/jpeg','image/png','image/webp']),
+  ('tree_images', 'tree_images', true, 10485760,
+   array['image/jpeg','image/png','image/webp','image/avif','image/heic','image/heif']),
   ('user_assets', 'user_assets', true, 5242880, array['image/jpeg','image/png','image/webp']),
   ('growth_updates', 'growth_updates', false, 10485760, array['image/jpeg','image/png','image/webp'])
 on conflict (id) do update set
@@ -458,6 +534,10 @@ begin
     select 1 from pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles'
   ) then alter publication supabase_realtime add table public.profiles; end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'botanist_questions'
+  ) then alter publication supabase_realtime add table public.botanist_questions; end if;
 end $$;
 
 commit;

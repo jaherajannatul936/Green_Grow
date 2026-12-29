@@ -24,7 +24,7 @@ class _AddTreeScreenState extends State<AddTreeScreen> {
   Uint8List? _webImage;
   bool _isLoading = false;
 
-  // IMAGE PICK 
+  // IMAGE PICK
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
@@ -49,11 +49,30 @@ class _AddTreeScreenState extends State<AddTreeScreen> {
     }
   }
 
-  //  IMAGE UPLOAD 
+  //  IMAGE UPLOAD
 
   Future<String> _uploadImage(XFile image) async {
-    final user = supabase.auth.currentUser!;
-    final fileExt = image.name.split('.').last;
+    final session = supabase.auth.currentSession;
+    final user = supabase.auth.currentUser;
+    if (session == null || user == null) {
+      throw AuthException('Your login session has expired.');
+    }
+
+    const allowedExtensions = {
+      'jpg',
+      'jpeg',
+      'png',
+      'webp',
+      'avif',
+      'heic',
+      'heif',
+    };
+    final rawExtension = image.name.contains('.')
+        ? image.name.split('.').last.toLowerCase()
+        : 'jpg';
+    final fileExt = allowedExtensions.contains(rawExtension)
+        ? rawExtension
+        : 'jpg';
     final filePath =
         '${user.id}/${DateTime.now().millisecondsSinceEpoch}.$fileExt';
 
@@ -66,14 +85,14 @@ class _AddTreeScreenState extends State<AddTreeScreen> {
           bytes,
           fileOptions: FileOptions(
             contentType: image.mimeType ?? 'image/jpeg',
-            upsert: true,
+            upsert: false,
           ),
         );
 
     return supabase.storage.from('tree_images').getPublicUrl(filePath);
   }
 
-  //  SAVE TREE 
+  //  SAVE TREE
 
   Future<void> _saveTree() async {
     if (_treeTypeController.text.isEmpty ||
@@ -93,6 +112,7 @@ class _AddTreeScreenState extends State<AddTreeScreen> {
     setState(() => _isLoading = true);
 
     try {
+      await supabase.rpc('ensure_my_profile');
       final imageUrl = await _uploadImage(_pickedFile!);
 
       await supabase.from('trees').insert({
@@ -108,15 +128,30 @@ class _AddTreeScreenState extends State<AddTreeScreen> {
         _showSnack("Tree submitted successfully", Colors.green);
         Navigator.pop(context, true);
       }
+    } on AuthException catch (e) {
+      debugPrint("Session refresh error: ${e.message}");
+      _showSnack("Session expired. Please log in again.", Colors.red);
+    } on StorageException catch (e) {
+      debugPrint("Tree image upload error: ${e.message}");
+      final message = e.message.toLowerCase().contains('row-level security')
+          ? "Photo upload denied. Run SUPABASE_AUTH_FIX.sql in Supabase SQL Editor."
+          : "Photo upload failed: ${e.message}";
+      _showSnack(message, Colors.red);
+    } on PostgrestException catch (e) {
+      debugPrint("Tree insert error: ${e.message} (code: ${e.code})");
+      final message = e.code == '42501'
+          ? "Database permission denied. Run SUPABASE_AUTH_FIX.sql in Supabase SQL Editor."
+          : "Database error: ${e.message}";
+      _showSnack(message, Colors.red);
     } catch (e) {
       debugPrint("Tree insert error: $e");
-      _showSnack("Database error", Colors.red);
+      _showSnack("Database error: $e", Colors.red);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // UI 
+  // UI
 
   void _showSnack(String msg, Color color) {
     ScaffoldMessenger.of(

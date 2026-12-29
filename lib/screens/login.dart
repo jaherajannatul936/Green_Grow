@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:green_grow/screens/signup.dart';
 import 'package:green_grow/screens/admin_login.dart';
-import 'package:green_grow/user/home.dart';
+import 'package:green_grow/screens/role_based_home.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -18,6 +18,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _isPasswordVisible = false;
 
   final supabase = Supabase.instance.client;
 
@@ -56,9 +57,9 @@ class _LoginScreenState extends State<LoginScreen> {
       // setup issue is reported separately from authentication success.
       String? setupWarning;
       try {
-        await supabase.rpc('ensure_my_profile').timeout(
-          const Duration(seconds: 10),
-        );
+        await supabase
+            .rpc('ensure_my_profile')
+            .timeout(const Duration(seconds: 10));
       } on PostgrestException catch (e) {
         debugPrint(
           'Account profile repair failed: ${e.message} '
@@ -77,12 +78,22 @@ class _LoginScreenState extends State<LoginScreen> {
             'You are signed in, but account data could not be synchronized. '
             'Check SUPABASE_AUTH_FIX.sql in your Supabase project.';
       }
+      try {
+        await supabase
+            .from('users')
+            .update({'last_active': DateTime.now().toUtc().toIso8601String()})
+            .eq('id', user.id);
+      } catch (e) {
+        debugPrint('Could not update user last_active: $e');
+        setupWarning ??=
+            'Your login succeeded, but your activity time could not be saved.';
+      }
 
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        MaterialPageRoute(builder: (_) => const RoleBasedHome()),
       );
       if (setupWarning != null) {
         messenger.showSnackBar(
@@ -123,18 +134,28 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handlePasswordReset() async {
     final email = _emailController.text.trim().toLowerCase();
-    if (email.isEmpty || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+    if (email.isEmpty ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       _showSnackBar("Enter your valid email first to reset your password.");
       return;
     }
     try {
       await supabase.auth.resetPasswordForEmail(email);
-      if (mounted) _showSnackBar("Password reset email sent. Check your inbox.", isError: false);
+      if (mounted) {
+        _showSnackBar(
+          "Password reset email sent. Check your inbox.",
+          isError: false,
+        );
+      }
     } on AuthException catch (e) {
-      if (mounted) _showSnackBar(e.message);
+      if (mounted) {
+        _showSnackBar(e.message);
+      }
     } catch (e) {
       debugPrint('Password reset error: $e');
-      if (mounted) _showSnackBar("Could not send reset email. Please try again.");
+      if (mounted) {
+        _showSnackBar("Could not send reset email. Please try again.");
+      }
     }
   }
 
@@ -250,7 +271,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: _isLoading ? null : _handlePasswordReset,
-                        child: Text("Forgot password?", style: GoogleFonts.poppins()),
+                        child: Text(
+                          "Forgot password?",
+                          style: GoogleFonts.poppins(),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -393,7 +417,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }) {
     return TextField(
       controller: controller,
-      obscureText: isPassword,
+      obscureText: isPassword && !_isPasswordVisible,
       keyboardType: keyboardType,
       style: GoogleFonts.poppins(fontSize: 15),
       decoration: InputDecoration(
@@ -405,6 +429,17 @@ class _LoginScreenState extends State<LoginScreen> {
           horizontal: 16,
           vertical: 15,
         ),
+        suffixIcon: isPassword
+            ? IconButton(
+                tooltip: _isPasswordVisible ? 'Hide password' : 'Show password',
+                icon: Icon(
+                  _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
+                ),
+                onPressed: () {
+                  setState(() => _isPasswordVisible = !_isPasswordVisible);
+                },
+              )
+            : null,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,

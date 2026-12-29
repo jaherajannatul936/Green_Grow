@@ -15,12 +15,14 @@ class _SignupScreenState extends State<SignupScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   bool _isLoading = false;
+  bool _isPasswordVisible = false;
   final supabase = Supabase.instance.client;
 
   Future<void> _handleSignup() async {
     String name = _nameController.text.trim();
     String email = _emailController.text.trim().toLowerCase();
-    String password = _passwordController.text; // Preserve intentional whitespace.
+    String password =
+        _passwordController.text; // Preserve intentional whitespace.
 
     if (name.isEmpty || email.isEmpty || password.isEmpty) {
       _showSnackBar("Please fill in all fields");
@@ -244,40 +246,47 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildLabel(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8.0),
-        child: Text(
-          text,
-          style: GoogleFonts.poppins(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: Colors.blueGrey[800],
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 8.0),
+    child: Text(
+      text,
+      style: GoogleFonts.poppins(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        color: Colors.blueGrey[800],
+      ),
+    ),
+  );
 
   Widget _buildTextField(
     String hint,
     Color bgColor, {
     bool isPassword = false,
     required TextEditingController controller,
-  }) =>
-      TextField(
-        controller: controller,
-        obscureText: isPassword,
-        style: GoogleFonts.poppins(fontSize: 15),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: GoogleFonts.poppins(color: Colors.grey[500], fontSize: 14),
-          filled: true,
-          fillColor: bgColor,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 15,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      );
+  }) => TextField(
+    controller: controller,
+    obscureText: isPassword && !_isPasswordVisible,
+    style: GoogleFonts.poppins(fontSize: 15),
+    decoration: InputDecoration(
+      hintText: hint,
+      hintStyle: GoogleFonts.poppins(color: Colors.grey[500], fontSize: 14),
+      filled: true,
+      fillColor: bgColor,
+      suffixIcon: isPassword
+          ? IconButton(
+              tooltip: _isPasswordVisible ? 'Hide password' : 'Show password',
+              icon: Icon(
+                _isPasswordVisible ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () {
+                setState(() => _isPasswordVisible = !_isPasswordVisible);
+              },
+            )
+          : null,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
 }

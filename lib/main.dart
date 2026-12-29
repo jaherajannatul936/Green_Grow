@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:green_grow/screens/login.dart';
-import 'package:green_grow/user/home.dart';
+import 'package:green_grow/screens/role_based_home.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
 
@@ -19,9 +19,7 @@ void main() async {
   final client = Supabase.instance.client;
   if (client.auth.currentSession != null) {
     try {
-      await client.rpc('ensure_my_profile').timeout(
-        const Duration(seconds: 8),
-      );
+      await client.rpc('ensure_my_profile').timeout(const Duration(seconds: 8));
     } catch (error) {
       // Do not prevent the app from opening if the database is temporarily
       // offline. The failure is logged for diagnosis.
@@ -45,11 +43,10 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00A844)),
         useMaterial3: true,
       ),
-      // Restore a valid Supabase session when the app is reopened.
+      // Restore the correct interface for the signed-in account's role.
       home: Supabase.instance.client.auth.currentSession == null
           ? const LoginScreen()
-          : const HomeScreen(),
+          : const RoleBasedHome(),
     );
   }
 }
-

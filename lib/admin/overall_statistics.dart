@@ -68,18 +68,18 @@ class _OverallStatisticsScreenState extends State<OverallStatisticsScreen> {
         }
       }
 
-      // Users (Engagement)
+      // Users registered in each period
       int dCount = 0, wCount = 0, mCount = 0;
       for (var user in users) {
-        if (user['last_active'] != null) {
-          DateTime lastDate = DateTime.parse(user['last_active']);
-          if (lastDate.isAfter(DateTime.parse(startOfToday))) {
+        if (user['created_at'] != null) {
+          DateTime createdDate = DateTime.parse(user['created_at']);
+          if (createdDate.isAfter(DateTime.parse(startOfToday))) {
             dCount++;
           }
-          if (lastDate.isAfter(DateTime.parse(startOfWeek))) {
+          if (createdDate.isAfter(DateTime.parse(startOfWeek))) {
             wCount++;
           }
-          if (lastDate.isAfter(DateTime.parse(startOfMonth))) {
+          if (createdDate.isAfter(DateTime.parse(startOfMonth))) {
             mCount++;
           }
         }
@@ -155,14 +155,14 @@ class _OverallStatisticsScreenState extends State<OverallStatisticsScreen> {
                               _buildStatCard("Total Users", totalUsers.toString(), Icons.people, Colors.blue),
                               _buildStatCard("Total Trees", totalPlantations.toString(), Icons.park, primaryGreen),
                               _buildStatCard("New (Week)", newThisWeek.toString(), Icons.trending_up, Colors.orange),
-                              _buildStatCard("Active Today", dau.toString(), Icons.bolt, Colors.purple),
+                              _buildStatCard("New Today", dau.toString(), Icons.bolt, Colors.purple),
                             ],
                           ),
                           const SizedBox(height: 25),
                           _buildSectionTitle("Tree Verification Status"),
                           _buildStatusBreakdown(),
                           const SizedBox(height: 25),
-                          _buildSectionTitle("User Engagement (DAU/WAU/MAU)"),
+                          _buildSectionTitle("New User Registrations"),
                           _buildEngagementStats(),
                         ],
                       ),
@@ -290,9 +290,9 @@ class _OverallStatisticsScreenState extends State<OverallStatisticsScreen> {
   Widget _buildEngagementStats() {
     return Row(
       children: [
-        _buildEngagementItem("DAU", dau, "Daily"),
-        _buildEngagementItem("WAU", wau, "Weekly"),
-        _buildEngagementItem("MAU", mau, "Monthly"),
+        _buildEngagementItem("Today", dau, "New users"),
+        _buildEngagementItem("7 Days", wau, "New users"),
+        _buildEngagementItem("30 Days", mau, "New users"),
       ],
     );
   }

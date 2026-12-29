@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AskBotanistScreen extends StatefulWidget {
@@ -10,91 +11,189 @@ class AskBotanistScreen extends StatefulWidget {
 }
 
 class _AskBotanistScreenState extends State<AskBotanistScreen> {
-  String selectedTab = "Pending";
   final supabase = Supabase.instance.client;
+  final _questionController = TextEditingController();
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _questionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitQuestion() async {
+    final user = supabase.auth.currentUser;
+    final question = _questionController.text.trim();
+    if (user == null) {
+      _showMessage('Please sign in to ask a question.');
+      return;
+    }
+    if (question.isEmpty) {
+      _showMessage('Enter your question first.');
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await supabase.from('botanist_questions').insert({
+        'user_id': user.id,
+        'question': question,
+        'status': 'pending',
+      });
+      _questionController.clear();
+      if (mounted) _showMessage('Your question was sent to the botanist.');
+    } catch (error) {
+      debugPrint('Question submission failed: $error');
+      if (mounted) _showMessage('Could not submit your question: $error');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
-    const Color primaryGreen = Color(0xFF00A844);
+    final user = supabase.auth.currentUser;
+    if (user == null) {
+      return const Scaffold(body: Center(child: Text('Please sign in first.')));
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF00A844),
+        foregroundColor: Colors.white,
+        title: Text('Ask a Botanist', style: GoogleFonts.poppins()),
+      ),
       body: Column(
         children: [
-          // --- Header ---
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.only(
-              top: 60,
-              bottom: 30,
-              left: 20,
-              right: 20,
-            ),
-            decoration: const BoxDecoration(
-              color: primaryGreen,
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(30),
-                bottomRight: Radius.circular(30),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _questionController,
+                      minLines: 3,
+                      maxLines: 5,
+                      maxLength: 2000,
+                      decoration: const InputDecoration(
+                        labelText: 'Your question',
+                        hintText: 'Ask about tree care, diseases, or growth...',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: _isSubmitting ? null : _submitQuestion,
+                      icon: _isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.send),
+                      label: const Text('Send question'),
+                    ),
+                  ],
+                ),
               ),
             ),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.pop(context),
-                  child: const CircleAvatar(
-                    backgroundColor: Colors.white24,
-                    child: Icon(Icons.arrow_back, color: Colors.white),
-                  ),
-                ),
-                const SizedBox(width: 15),
-                Text(
-                  "Verification Center",
-                  style: GoogleFonts.poppins(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'My questions',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ),
           ),
-
-          const SizedBox(height: 20),
-
-          _buildTabsHeader(),
-
-          const SizedBox(height: 10),
-
           Expanded(
             child: StreamBuilder<List<Map<String, dynamic>>>(
               stream: supabase
-                  .from('trees')
+                  .from('botanist_questions')
                   .stream(primaryKey: ['id'])
-                  .eq('status', selectedTab.toLowerCase())
-                  .order('created_at'),
+                  .eq('user_id', user.id)
+                  .order('created_at', ascending: false),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: primaryGreen),
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text('Could not load questions: ${snapshot.error}'),
                   );
                 }
-
-                if (snapshot.hasError) {
-                  return Center(child: Text("Error: ${snapshot.error}"));
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
                 }
-
-                final docs = snapshot.data ?? [];
-
-                if (docs.isEmpty) {
-                  return _buildEmptyState();
+                final questions = snapshot.data ?? [];
+                if (questions.isEmpty) {
+                  return const Center(
+                    child: Text('No questions submitted yet.'),
+                  );
                 }
-
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                  itemCount: docs.length,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  itemCount: questions.length,
                   itemBuilder: (context, index) {
-                    final item = docs.reversed.toList()[index];
-                    return _buildHistoryCard(item);
+                    final item = questions[index];
+                    final createdAt = DateTime.tryParse(
+                      item['created_at']?.toString() ?? '',
+                    );
+                    final answer = item['answer']?.toString().trim();
+                    final isAnswered = item['status'] == 'answered';
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    createdAt == null
+                                        ? 'Question'
+                                        : DateFormat.yMMMd().format(createdAt),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelMedium,
+                                  ),
+                                ),
+                                Chip(
+                                  label: Text(
+                                    isAnswered ? 'Answered' : 'Pending',
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(item['question']?.toString() ?? ''),
+                            if (answer != null && answer.isNotEmpty) ...[
+                              const Divider(height: 24),
+                              const Text(
+                                'Botanist response',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(answer),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
                   },
                 );
               },
@@ -102,230 +201,6 @@ class _AskBotanistScreenState extends State<AskBotanistScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildTabsHeader() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 15),
-      child: Row(
-        children: [
-          _buildTabButton("Pending", Colors.orange),
-          _buildTabButton("Verified", const Color(0xFF00A844)),
-          _buildTabButton("Rejected", Colors.red),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabButton(String label, Color color) {
-    bool isSelected = selectedTab == label;
-
-    return GestureDetector(
-      onTap: () => setState(() => selectedTab = label),
-      child: StreamBuilder<List<Map<String, dynamic>>>(
-        stream: supabase
-            .from('trees')
-            .stream(primaryKey: ['id'])
-            .eq('status', label.toLowerCase()),
-        builder: (context, snapshot) {
-          int count = snapshot.hasData ? snapshot.data!.length : 0;
-
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: isSelected ? color : Colors.white,
-              borderRadius: BorderRadius.circular(15),
-              boxShadow: [
-                BoxShadow(
-                  color: isSelected
-                      ? color.withValues(alpha: 0.3)
-                      : Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Text(
-                  label,
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? Colors.white : Colors.black54,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: isSelected ? Colors.white24 : color.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    count.toString(),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isSelected ? Colors.white : color,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.eco_outlined, size: 80, color: Colors.grey.shade300),
-          const SizedBox(height: 10),
-          Text(
-            "No $selectedTab records found.",
-            style: GoogleFonts.poppins(color: Colors.grey, fontSize: 16),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryCard(Map<String, dynamic> data) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            child: SizedBox(
-              height: 190,
-              width: double.infinity,
-              child: _buildTreeImage(data['image_url']),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      data['tree_type'] ?? "Unknown Tree",
-                      style: GoogleFonts.poppins(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    _buildStatusBadge(data['status']),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _buildInfoRow(
-                  Icons.calendar_today_outlined,
-                  data['date'] ?? "N/A",
-                ),
-                const SizedBox(height: 6),
-                _buildInfoRow(
-                  Icons.location_on_outlined,
-                  data['location'] ?? "N/A",
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTreeImage(String? imageUrl) {
-    if (imageUrl == null || imageUrl.isEmpty) {
-      return Container(
-        color: Colors.grey[200],
-        child: const Icon(
-          Icons.image_not_supported,
-          color: Colors.grey,
-          size: 50,
-        ),
-      );
-    }
-    return Image.network(
-      imageUrl,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) =>
-          const Center(child: Icon(Icons.broken_image, color: Colors.red)),
-    );
-  }
-
-  Widget _buildStatusBadge(String? status) {
-    Color color = _getStatusColor(status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Text(
-        (status ?? "pending").toUpperCase(),
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-          fontSize: 10,
-        ),
-      ),
-    );
-  }
-
-  Color _getStatusColor(String? status) {
-    switch (status?.toLowerCase()) {
-      case 'verified':
-        return Colors.green;
-      case 'rejected':
-        return Colors.red;
-      default:
-        return Colors.orange;
-    }
-  }
-
-  Widget _buildInfoRow(IconData icon, String text) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: const Color(0xFF00A844)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: GoogleFonts.poppins(
-              color: Colors.grey.shade600,
-              fontSize: 13,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
     );
   }
 }

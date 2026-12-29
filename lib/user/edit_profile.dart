@@ -33,7 +33,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _loadProfile();
   }
 
-  //  LOAD PROFILE 
+  //  LOAD PROFILE
 
   Future<void> _loadProfile() async {
     if (user == null) return;
@@ -56,7 +56,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  // IMAGE PICK 
+  // IMAGE PICK
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
@@ -93,7 +93,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     return "$url?t=${DateTime.now().millisecondsSinceEpoch}";
   }
 
-  //  UPDATE PROFILE 
+  //  UPDATE PROFILE
 
   Future<void> _updateProfile() async {
     if (user == null) return;
@@ -111,6 +111,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'avatar_url': imageUrl,
         'updated_at': DateTime.now().toIso8601String(),
       });
+      final name = _nameController.text.trim();
+      if (name.isNotEmpty) {
+        await supabase.from('users').update({'name': name}).eq('id', user!.id);
+      }
 
       if (!mounted) return;
 
@@ -161,11 +165,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     backgroundColor: Colors.grey[200],
                     backgroundImage: _pickedFile != null
                         ? (kIsWeb
-                            ? MemoryImage(_pickedBytes!)
-                            : FileImage(File(_pickedFile!.path)))
+                              ? MemoryImage(_pickedBytes!)
+                              : FileImage(File(_pickedFile!.path)))
                         : (_avatarUrl != null && _avatarUrl!.isNotEmpty
-                            ? NetworkImage(_avatarUrl!)
-                            : null) as ImageProvider?,
+                                  ? NetworkImage(_avatarUrl!)
+                                  : null)
+                              as ImageProvider?,
                     child:
                         (_pickedFile == null &&
                             (_avatarUrl == null || _avatarUrl!.isEmpty))

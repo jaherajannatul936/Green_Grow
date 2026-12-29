@@ -2,13 +2,44 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-class GrowthUpdatesScreen extends StatelessWidget {
+class GrowthUpdatesScreen extends StatefulWidget {
   const GrowthUpdatesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final supabase = Supabase.instance.client;
+  State<GrowthUpdatesScreen> createState() => _GrowthUpdatesScreenState();
+}
 
+class _GrowthUpdatesScreenState extends State<GrowthUpdatesScreen> {
+  final supabase = Supabase.instance.client;
+  Map<String, String> _userNames = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserNames();
+  }
+
+  Future<void> _loadUserNames() async {
+    try {
+      final users = await supabase.from('users').select('id,name,email');
+      final names = <String, String>{};
+      for (final user in users) {
+        final id = user['id']?.toString();
+        if (id == null) continue;
+        final name = user['name']?.toString().trim();
+        final email = user['email']?.toString().trim();
+        names[id] = name?.isNotEmpty == true
+            ? name!
+            : (email?.isNotEmpty == true ? email! : 'Unknown User');
+      }
+      if (mounted) setState(() => _userNames = names);
+    } catch (e) {
+      debugPrint('Growth update user load error: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8FA),
       appBar: AppBar(
@@ -50,7 +81,13 @@ class GrowthUpdatesScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             itemCount: updates.length,
             itemBuilder: (context, index) {
-              return GrowthUpdateCard(data: updates[index]);
+              final userId = updates[index]['user_id']?.toString();
+              return GrowthUpdateCard(
+                data: updates[index],
+                userName: userId == null
+                    ? 'Unknown User'
+                    : (_userNames[userId] ?? 'Loading user...'),
+              );
             },
           );
         },
@@ -63,7 +100,12 @@ class GrowthUpdatesScreen extends StatelessWidget {
 
 class GrowthUpdateCard extends StatefulWidget {
   final Map<String, dynamic> data;
-  const GrowthUpdateCard({super.key, required this.data});
+  final String userName;
+  const GrowthUpdateCard({
+    super.key,
+    required this.data,
+    required this.userName,
+  });
 
   @override
   State<GrowthUpdateCard> createState() => _GrowthUpdateCardState();
@@ -146,7 +188,7 @@ class _GrowthUpdateCardState extends State<GrowthUpdateCard> {
               const Icon(Icons.person, size: 18, color: Colors.green),
               const SizedBox(width: 6),
               Text(
-                data['user_id']?.toString() ?? "Unknown User",
+                widget.userName,
                 style: GoogleFonts.poppins(fontSize: 13),
               ),
             ],

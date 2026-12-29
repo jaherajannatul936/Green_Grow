@@ -12,9 +12,9 @@ No project is created by this package. In your Supabase dashboard, create the pr
 2. Create a new query.
 3. Paste the complete `database.sql` file from this project.
 4. Run it once and check for success.
-5. Run `SUPABASE_AUTH_FIX.sql` in the same SQL Editor. This installs the secure account-repair RPC, recreates the Auth triggers, and backfills existing Auth users.
+5. Run `SUPABASE_AUTH_FIX.sql` in the same SQL Editor. This installs the secure account-repair RPC, recreates the Auth triggers, backfills existing Auth users and verified-tree contributions, and repairs the Add Tree Storage policies.
 
-`database.sql` is designed for a fresh project, is wrapped in a transaction, and contains no `DROP TABLE` or demo account inserts. It creates the core GreenGrow tables, auth synchronization triggers, RLS policies, indexes, leaderboard RPC, three Storage buckets and Realtime table publication entries. If you already installed the base schema, do not rerun it; run only `SUPABASE_AUTH_FIX.sql`.
+`database.sql` is designed for a fresh project, is wrapped in a transaction, and contains no `DROP TABLE` or demo account inserts. It creates the core GreenGrow tables, auth synchronization triggers, RLS policies, indexes, leaderboard RPC, verified-tree contribution tracking, three Storage buckets and Realtime table publication entries. If you already installed the base schema, do not rerun it; run only `SUPABASE_AUTH_FIX.sql`.
 
 ## 3. Configure the Flutter app
 

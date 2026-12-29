@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class WaterReminderScreen extends StatefulWidget {
   const WaterReminderScreen({super.key});
@@ -13,6 +14,7 @@ class WaterReminderScreen extends StatefulWidget {
 }
 
 class _WaterReminderScreenState extends State<WaterReminderScreen> {
+  final supabase = Supabase.instance.client;
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
@@ -22,6 +24,8 @@ class _WaterReminderScreenState extends State<WaterReminderScreen> {
 
   List<Map<String, dynamic>> upcomingReminders = [];
   Timer? _timer;
+  bool _isSaving = false;
+  bool _notificationsReady = false;
 
   @override
   void initState() {
@@ -45,43 +49,202 @@ class _WaterReminderScreenState extends State<WaterReminderScreen> {
     const InitializationSettings settings = InitializationSettings(
       android: androidSettings,
     );
-    await _notificationsPlugin.initialize(settings);
+    try {
+      await _notificationsPlugin.initialize(settings);
+      _notificationsReady = true;
+    } catch (error) {
+      debugPrint('Notification initialization failed: $error');
+    }
+    await _loadReminders();
   }
 
-  void _removeExpiredReminders() {
-    setState(() {
-      upcomingReminders.removeWhere((reminder) {
-        final DateTime reminderTime = reminder['dateTime'];
-        return reminderTime.isBefore(DateTime.now());
-      });
-    });
+  Future<void> _loadReminders() async {
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+    try {
+      final rows = await supabase
+          .from('reminders')
+          .select()
+          .eq('user_id', user.id)
+          .eq('active', true)
+          .order('scheduled_at');
+      final loaded = <Map<String, dynamic>>[];
+      for (final row in rows) {
+        final scheduledAt = DateTime.parse(
+          row['scheduled_at'].toString(),
+        ).toLocal();
+        if (scheduledAt.isBefore(DateTime.now())) {
+          await supabase
+              .from('reminders')
+              .update({'active': false})
+              .eq('id', row['id'])
+              .eq('user_id', user.id);
+          continue;
+        }
+        final item = {
+          ...row,
+          'title': row['reminder_type'],
+          'dateTime': scheduledAt,
+          'displayTime': _displayTime(scheduledAt),
+        };
+        loaded.add(item);
+        if (_notificationsReady) {
+          try {
+            await _scheduleNotification(
+              row['reminder_type'].toString(),
+              scheduledAt,
+            );
+          } catch (error) {
+            debugPrint('Could not restore reminder notification: $error');
+          }
+        }
+      }
+      if (mounted) setState(() => upcomingReminders = loaded);
+    } catch (error) {
+      debugPrint('Reminder load failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load saved reminders: $error')),
+        );
+      }
+    }
   }
+
+  String _displayTime(DateTime dateTime) =>
+      '${dateTime.day}/${dateTime.month}/${dateTime.year} at '
+      '${dateTime.hour.toString().padLeft(2, '0')}:'
+      '${dateTime.minute.toString().padLeft(2, '0')}';
 
   Future<void> _scheduleNotification(String title, DateTime dateTime) async {
-    try {
-      final tz.TZDateTime scheduledAt = tz.TZDateTime.from(dateTime, tz.local);
-
-      await _notificationsPlugin
-          .zonedSchedule(
-            dateTime.hashCode, 
-            'Plant Care Alert',
-            'It is time for: $title',
-            scheduledAt,
-            const NotificationDetails(
-              android: AndroidNotificationDetails(
-                'reminder_channel',
-                'Reminders',
-                importance: Importance.max,
-                priority: Priority.high,
-              ),
+    if (!_notificationsReady) {
+      throw StateError('Local notifications are unavailable on this device.');
+    }
+    final scheduledAt = tz.TZDateTime.from(dateTime, tz.local);
+    await _notificationsPlugin
+        .zonedSchedule(
+          dateTime.millisecondsSinceEpoch ~/ 1000,
+          'Plant Care Alert',
+          'It is time for: $title',
+          scheduledAt,
+          const NotificationDetails(
+            android: AndroidNotificationDetails(
+              'reminder_channel',
+              'Reminders',
+              importance: Importance.max,
+              priority: Priority.high,
             ),
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          )
-          .timeout(const Duration(seconds: 5)); 
-    } catch (e) {
-      debugPrint("Notification Error: $e");
+          ),
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+        )
+        .timeout(const Duration(seconds: 5));
+  }
+
+  Future<void> _removeExpiredReminders() async {
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+    final expired = upcomingReminders.where((reminder) {
+      final DateTime reminderTime = reminder['dateTime'];
+      return reminderTime.isBefore(DateTime.now());
+    }).toList();
+    for (final reminder in expired) {
+      try {
+        await supabase
+            .from('reminders')
+            .update({'active': false})
+            .eq('id', reminder['id'])
+            .eq('user_id', user.id);
+        await _notificationsPlugin.cancel(
+          (reminder['dateTime'] as DateTime).millisecondsSinceEpoch ~/ 1000,
+        );
+        if (mounted) {
+          setState(() => upcomingReminders.remove(reminder));
+        }
+      } catch (error) {
+        debugPrint('Could not deactivate expired reminder: $error');
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _saveReminder() async {
+    if (_isSaving) return;
+    if (selectedType == null || selectedDate == null || selectedTime == null) {
+      _showMessage('Please fill all fields!');
+      return;
+    }
+
+    final user = supabase.auth.currentUser;
+    if (user == null) {
+      _showMessage('Please sign in to save reminders.');
+      return;
+    }
+
+    final fullDateTime = DateTime(
+      selectedDate!.year,
+      selectedDate!.month,
+      selectedDate!.day,
+      selectedTime!.hour,
+      selectedTime!.minute,
+    );
+    if (fullDateTime.isBefore(DateTime.now())) {
+      _showMessage('Please select a future time!');
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final reminderType = selectedType!;
+      final row = await supabase
+          .from('reminders')
+          .insert({
+            'user_id': user.id,
+            'reminder_type': reminderType,
+            'scheduled_at': fullDateTime.toUtc().toIso8601String(),
+            'message': 'It is time for: $reminderType',
+            'active': true,
+          })
+          .select()
+          .single();
+
+      if (!mounted) return;
+      setState(() {
+        upcomingReminders.add({
+          ...row,
+          'title': reminderType,
+          'dateTime': fullDateTime,
+          'displayTime': _displayTime(fullDateTime),
+        });
+        upcomingReminders.sort(
+          (a, b) =>
+              (a['dateTime'] as DateTime).compareTo(b['dateTime'] as DateTime),
+        );
+        selectedType = null;
+        selectedDate = null;
+        selectedTime = null;
+      });
+
+      try {
+        await _scheduleNotification(reminderType, fullDateTime);
+        _showMessage('Reminder saved and scheduled.');
+      } catch (error) {
+        debugPrint('Reminder notification scheduling failed: $error');
+        _showMessage(
+          'Reminder was saved, but its notification could not be scheduled: $error',
+        );
+      }
+    } catch (error) {
+      debugPrint('Reminder save failed: $error');
+      _showMessage('Could not save reminder: $error');
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -101,58 +264,6 @@ class _WaterReminderScreenState extends State<WaterReminderScreen> {
       initialTime: TimeOfDay.now(),
     );
     if (picked != null) setState(() => selectedTime = picked);
-  }
-
-  void _saveReminder() {
-    if (selectedType != null && selectedDate != null && selectedTime != null) {
-      final DateTime fullDateTime = DateTime(
-        selectedDate!.year,
-        selectedDate!.month,
-        selectedDate!.day,
-        selectedTime!.hour,
-        selectedTime!.minute,
-      );
-
-      if (fullDateTime.isBefore(DateTime.now())) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Please select a future time!")),
-        );
-        return;
-      }
-
-      _scheduleNotification(selectedType!, fullDateTime);
-
-      setState(() {
-        upcomingReminders.add({
-          'title': selectedType,
-          'dateTime': fullDateTime,
-          'displayTime':
-              "${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year} at ${selectedTime!.format(context)}",
-        });
-
-        selectedType = null;
-        selectedDate = null;
-        selectedTime = null;
-      });
-
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text("Success!"),
-          content: const Text("Reminder has been set successfully."),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("OK"),
-            ),
-          ],
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Please fill all fields!")));
-    }
   }
 
   @override
@@ -259,9 +370,9 @@ class _WaterReminderScreenState extends State<WaterReminderScreen> {
                           borderRadius: BorderRadius.circular(15),
                         ),
                       ),
-                      onPressed: _saveReminder,
+                      onPressed: _isSaving ? null : _saveReminder,
                       child: Text(
-                        "Save Reminder",
+                        _isSaving ? "Saving..." : "Save Reminder",
                         style: GoogleFonts.poppins(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,

@@ -15,7 +15,7 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
 
   bool isLoading = true;
 
-  int totalTrees = 0;
+  int totalContributions = 0;
   int totalContributors = 0;
 
   List<Map<String, dynamic>> contributors = [];
@@ -31,48 +31,49 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
     setState(() => isLoading = true);
 
     try {
-      //  Fetch all trees (ADMIN VIEW)
-      final List<dynamic> trees = await supabase
-          .from('trees')
-          .select('id, user_id, status');
-
-      // User wise aggregation
-      final Map<String, Map<String, int>> userStats = {};
-
-      for (final tree in trees) {
-        final String? userId = tree['user_id'];
-        if (userId == null || userId.isEmpty) continue;
-
-        userStats[userId] ??= {'total': 0, 'verified': 0, 'pending': 0};
-
-        userStats[userId]!['total'] = userStats[userId]!['total']! + 1;
-
-        if (tree['status'] == 'verified') {
-          userStats[userId]!['verified'] = userStats[userId]!['verified']! + 1;
-        } else {
-          userStats[userId]!['pending'] = userStats[userId]!['pending']! + 1;
-        }
+      final results = await Future.wait([
+        supabase.from('contributions').select('user_id,amount'),
+        supabase.from('users').select('id,name,email'),
+      ]);
+      final List<dynamic> contributions = results[0] as List<dynamic>;
+      final List<dynamic> users = results[1] as List<dynamic>;
+      final userNames = <String, String>{};
+      for (final user in users) {
+        final id = user['id']?.toString();
+        if (id == null) continue;
+        final name = user['name']?.toString().trim();
+        final email = user['email']?.toString().trim();
+        userNames[id] = name?.isNotEmpty == true
+            ? name!
+            : (email?.isNotEmpty == true ? email! : 'Unknown User');
       }
 
-      // Convert to List
-      final List<Map<String, dynamic>> rankedList = [];
+      final Map<String, Map<String, int>> userStats = {};
+      var contributionTotal = 0;
+      for (final contribution in contributions) {
+        final userId = contribution['user_id']?.toString();
+        if (userId == null || userId.isEmpty) continue;
+        final amount = (contribution['amount'] as num?)?.toInt() ?? 0;
+        contributionTotal += amount;
+        userStats.putIfAbsent(userId, () => {'amount': 0, 'records': 0});
+        userStats[userId]!['amount'] = userStats[userId]!['amount']! + amount;
+        userStats[userId]!['records'] = userStats[userId]!['records']! + 1;
+      }
 
+      final List<Map<String, dynamic>> rankedList = [];
       userStats.forEach((userId, stats) {
         rankedList.add({
           'userId': userId,
-          'name': 'User ${userId.substring(0, 6)}',
-          'total': stats['total'],
-          'verified': stats['verified'],
-          'pending': stats['pending'],
+          'name': userNames[userId] ?? 'Unknown User',
+          'amount': stats['amount'],
+          'records': stats['records'],
         });
       });
-
-      // Sort by total trees
-      rankedList.sort((a, b) => b['total'].compareTo(a['total']));
+      rankedList.sort((a, b) => b['amount'].compareTo(a['amount']));
 
       if (mounted) {
         setState(() {
-          totalTrees = trees.length;
+          totalContributions = contributionTotal;
           totalContributors = rankedList.length;
           contributors = rankedList;
           isLoading = false;
@@ -104,9 +105,9 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
                         Row(
                           children: [
                             _buildSummaryCard(
-                              totalTrees.toString(),
-                              "Total Trees",
-                              Icons.park,
+                              totalContributions.toString(),
+                              "Total Contributions",
+                              Icons.volunteer_activism,
                               primaryGreen,
                             ),
                             const SizedBox(width: 15),
@@ -154,7 +155,7 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
     );
   }
 
-  // UI 
+  // UI
 
   Widget _buildHeader(BuildContext context, Color color) {
     return Container(
@@ -199,7 +200,10 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+            ),
           ],
         ),
         child: Column(
@@ -232,7 +236,10 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+          ),
         ],
       ),
       child: Column(
@@ -265,9 +272,8 @@ class _TotalContributionScreenState extends State<TotalContributionScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _statBox("Total", data['total'], Colors.green),
-              _statBox("Verified", data['verified'], Colors.blue),
-              _statBox("Pending", data['pending'], Colors.orange),
+              _statBox("Amount", data['amount'], Colors.green),
+              _statBox("Records", data['records'], Colors.blue),
             ],
           ),
         ],

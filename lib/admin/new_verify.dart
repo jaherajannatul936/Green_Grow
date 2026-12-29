@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:intl/intl.dart';
 
 class NewVerifyScreen extends StatefulWidget {
   const NewVerifyScreen({super.key});
@@ -12,6 +13,32 @@ class NewVerifyScreen extends StatefulWidget {
 class _NewVerifyScreenState extends State<NewVerifyScreen> {
   final Color primaryGreen = const Color(0xFF00A844);
   final supabase = Supabase.instance.client;
+  Map<String, String> _userNames = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserNames();
+  }
+
+  Future<void> _loadUserNames() async {
+    try {
+      final users = await supabase.from('users').select('id,name,email');
+      final names = <String, String>{};
+      for (final user in users) {
+        final id = user['id']?.toString();
+        if (id == null) continue;
+        final name = user['name']?.toString().trim();
+        final email = user['email']?.toString().trim();
+        names[id] = name?.isNotEmpty == true
+            ? name!
+            : (email?.isNotEmpty == true ? email! : 'Unknown User');
+      }
+      if (mounted) setState(() => _userNames = names);
+    } catch (e) {
+      debugPrint('Verification user load error: $e');
+    }
+  }
 
   Future<void> _updateStatus(dynamic id, String newStatus) async {
     try {
@@ -211,12 +238,17 @@ class _NewVerifyScreenState extends State<NewVerifyScreen> {
           const SizedBox(height: 15),
           _buildInfoRow(
             Icons.person_outline,
-            tree['user_name'] ?? "Anonymous",
-          ), 
+            _userNames[tree['user_id']?.toString()] ??
+                tree['user_name']?.toString() ??
+                "Anonymous",
+          ),
           const SizedBox(height: 8),
           _buildInfoRow(Icons.location_on_outlined, tree['location'] ?? "N/A"),
           const SizedBox(height: 8),
-          _buildInfoRow(Icons.calendar_today_outlined, tree['date'] ?? "N/A"),
+          _buildInfoRow(
+            Icons.calendar_today_outlined,
+            _formatDate(tree['created_at'] ?? tree['date']),
+          ),
           const SizedBox(height: 20),
           Row(
             children: [
@@ -273,6 +305,15 @@ class _NewVerifyScreenState extends State<NewVerifyScreen> {
         ],
       ),
     );
+  }
+
+  String _formatDate(dynamic value) {
+    if (value == null) return 'N/A';
+    try {
+      return DateFormat('dd MMM yyyy').format(DateTime.parse(value.toString()));
+    } catch (_) {
+      return value.toString();
+    }
   }
 
   Widget _buildBadge(String text, Color bg, Color textCol) {

@@ -161,6 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Common snackbar for alerts
   void _showSnackBar(String message, {bool isError = true}) {
+    ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message, style: GoogleFonts.poppins()),
@@ -319,6 +320,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           GestureDetector(
                             onTap: () {
+                              ScaffoldMessenger.of(context).clearSnackBars();
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
